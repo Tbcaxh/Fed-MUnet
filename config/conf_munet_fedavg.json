@@ -1,0 +1,37 @@
+{
+
+	"no_models" : 6,
+
+	"global_epochs" : 20,
+
+	"local_epochs" : 3,
+
+	"k" : 6,
+
+	"model" : "MUnet",
+
+	"method" : "FedAvg",
+
+
+	"unseen_client" : "partition_ID_21",
+
+	"eval_split" : "val",
+
+	"target_eval_split" : "test",
+
+	"log_unseen_during_training" : false,
+
+	"output_dir" : "./experiments/munet_fedavg/",
+
+	"FlatClip" : false,
+
+	"lambda" : 1,
+	
+	"C" : 1000,
+	
+	"sigma" : 0,
+	
+	"q" : 0.1,
+	
+	"W" : 1
+}

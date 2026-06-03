@@ -1,0 +1,55 @@
+{
+
+	"no_models" : 6,
+
+	"global_epochs" : 50,
+
+	"local_epochs" : 3,
+
+	"k" : 6,
+
+	"model" : "MUnet",
+
+	"method" : "BELCFS",
+
+
+	"unseen_client" : "partition_ID_21",
+
+	"eval_split" : "val",
+
+	"target_eval_split" : "test",
+
+	"log_unseen_during_training" : false,
+
+	"output_dir" : "./experiments/belcfs_views/",
+
+	"cfs_weight" : 1.0,
+
+	"outer_weight" : 1.0,
+
+	"bel_weight" : 0.1,
+
+	"bel_temperature" : 0.05,
+
+	"meta_step_size" : 0.001,
+
+	"clip_value" : 100.0,
+
+	"bel_second_order" : false,
+
+	"cfs_view_mode" : "all_peers",
+
+	"cfs_views" : 1,
+
+	"FlatClip" : false,
+
+	"lambda" : 1,
+	
+	"C" : 1000,
+	
+	"sigma" : 0,
+	
+	"q" : 0.1,
+	
+	"W" : 1
+}
