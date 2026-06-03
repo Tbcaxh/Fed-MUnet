@@ -44,6 +44,21 @@ if __name__ == '__main__':
     with open(args.conf, 'r') as f:
         conf = json.load(f)
 
+    config.TRAIN.CFS_VIEWS = int(conf.get("cfs_views", getattr(config.TRAIN, "CFS_VIEWS", 1)))
+    config.TRAIN.CFS_VIEW_MODE = conf.get("cfs_view_mode", getattr(config.TRAIN, "CFS_VIEW_MODE", "random"))
+    config.TRAIN.CFS_FREQ_STRATEGY = conf.get(
+        "cfs_freq_strategy",
+        getattr(config.TRAIN, "CFS_FREQ_STRATEGY", "random_sample")
+    )
+    config.TRAIN.CFS_MEAN_MAX_SLICES = int(conf.get(
+        "cfs_mean_max_slices",
+        getattr(config.TRAIN, "CFS_MEAN_MAX_SLICES", 0)
+    ))
+    config.TRAIN.CFS_LAM_MIN = float(conf.get("cfs_lam_min", getattr(config.TRAIN, "CFS_LAM_MIN", 0.1)))
+    config.TRAIN.CFS_LAM_MAX = float(conf.get("cfs_lam_max", getattr(config.TRAIN, "CFS_LAM_MAX", 1.0)))
+    if "output_dir" in conf:
+        config.OUTPUT_DIR = conf["output_dir"]
+
     setup_seed(config.SEED)
     cudnn.benchmark = config.CUDNN.BENCHMARK
     cudnn.deterministic = config.CUDNN.DETERMINISTIC
@@ -51,8 +66,7 @@ if __name__ == '__main__':
     stages = config.MODEL.STAGES
 
     midc = config.MODEL.MIDCHANNEL
-    #segnet = MUnet(inc=4, outc=4, midc=midc, stages=stages)
-    segnet = UNet(inc=4, outc=4, midc=midc, stages=stages)
+    segnet = build_seg_model(conf)
     segnet = nn.DataParallel(segnet, config.TRAIN.DEVICES).to(device)
 
     scales = [1 / 2 ** i for i in range(stages)][::-1]

@@ -1,4 +1,5 @@
 import torch
+import argparse, json
 import os, pickle
 import numpy as np
 import torch.nn as nn
@@ -88,17 +89,42 @@ def inference(model, logger, config, dataset, metrics):
         logger.info(f'WT mean / std: {stat.mean(wt)} / {stat.stdev(wt)}')
 
 def main():
+    parser = argparse.ArgumentParser(description='Evaluate a trained MUnet checkpoint.')
+    parser.add_argument('-c', '--conf', dest='conf', default=None)
+    parser.add_argument('--checkpoint', default=None)
+    parser.add_argument('--dataset', default='test')
+    args = parser.parse_args()
+
+    conf = {}
+    if args.conf is not None:
+        with open(args.conf, 'r') as f:
+            conf = json.load(f)
+
     setup_seed(config.SEED)
     cudnn.benchmark = config.CUDNN.BENCHMARK
     cudnn.deterministic = config.CUDNN.DETERMINISTIC
     cudnn.enabled = config.CUDNN.ENABLED
 
-    model = MUnet(inc=4, outc=4, midc=16, stages=config.MODEL.STAGES)
+    model = MUnet(
+        inc=4,
+        outc=4,
+        midc=config.MODEL.MIDCHANNEL,
+        stages=config.MODEL.STAGES,
+        use_t1ce_adapter=bool(conf.get("t1ce_adapter", False)),
+        t1ce_index=int(conf.get("t1ce_index", 2)),
+        t1ce_adapter_alpha_init=float(conf.get(
+            "t1ce_adapter_alpha_init",
+            conf.get("t1ce_adapter_alpha", 0.1)
+        )),
+    )
     model = nn.DataParallel(model, config.TRAIN.DEVICES)
-    model.load_state_dict(torch.load('./experiments/model_best.pth', map_location=torch.device('cpu')))
+    checkpoint = args.checkpoint
+    if checkpoint is None:
+        checkpoint = os.path.join(conf.get("output_dir", "./experiments"), "model_best.pth")
+    model.load_state_dict(torch.load(checkpoint, map_location=torch.device('cpu')))
 
     logger = create_logger('log', 'test.log')
-    inference(model, logger, config, dataset='test', metrics=[dc, jc, hd95, sensitivity, precision, specificity])
+    inference(model, logger, config, dataset=args.dataset, metrics=[dc, jc, hd95, sensitivity, precision, specificity])
 
 if __name__ == '__main__':
     main()

@@ -83,9 +83,14 @@ class Conv3x3(nn.Module):
 
     
 class MUnet(nn.Module):
-    def __init__(self, inc, outc, midc=16, stages=4):
+    def __init__(self, inc, outc, midc=16, stages=4, use_t1ce_adapter=False,
+                 t1ce_index=2, t1ce_adapter_alpha_init=0.1):
         super().__init__()
         self.inc, self.stages = inc, stages
+        self.use_t1ce_adapter = use_t1ce_adapter
+        self.t1ce_index = int(t1ce_index)
+        if self.use_t1ce_adapter and not 0 <= self.t1ce_index < inc:
+            raise ValueError("t1ce_index must be in [0, {}) when T1ce adapter is enabled".format(inc))
         self.inconvs = nn.ModuleList()
         for i in range(inc):
             self.inconvs.append(Conv3x3(1, midc, 1))
@@ -100,6 +105,7 @@ class MUnet(nn.Module):
             self.encs.append(enc)
         # cross modality module
         self.fusion = nn.ModuleList()
+        self.t1ce_adapters = nn.ModuleList()
         stagec = midc
         for i in range(stages):
             stagec = stagec * 2
@@ -107,6 +113,14 @@ class MUnet(nn.Module):
                 Transformer(dim=inc*stagec, dim_head=midc, heads=stagec//midc),
                 Conv3x3(inc*stagec, stagec, 1)
             ))
+            if self.use_t1ce_adapter:
+                adapter = nn.Conv2d(stagec, stagec, 1, 1, 0, bias=False)
+                nn.init.dirac_(adapter.weight)
+                self.t1ce_adapters.append(adapter)
+        if self.use_t1ce_adapter:
+            self.t1ce_adapter_alpha = nn.Parameter(
+                torch.full((stages,), float(t1ce_adapter_alpha_init))
+            )
 
         self.dec = nn.ModuleList()
         self.convouts = nn.ModuleList()
@@ -118,7 +132,7 @@ class MUnet(nn.Module):
             stagec //= 2
             # output
             self.convouts.append(nn.Conv2d(stagec, outc, 1, 1, 0))
-    def forward(self, x):
+    def forward(self, x, return_features=False):
         xin = torch.chunk(x, self.inc, 1)
 
         enc_feas = []
@@ -135,17 +149,21 @@ class MUnet(nn.Module):
             feas = [feas[k] for feas in enc_feas]
             fea = torch.cat(feas, 1)
             fea = self.fusion[k](fea)
+            if self.use_t1ce_adapter:
+                t1ce_fea = self.t1ce_adapters[k](enc_feas[self.t1ce_index][k])
+                fea = fea + self.t1ce_adapter_alpha[k] * t1ce_fea
             fus_feas.append(fea)
 
-        outs, embs = [], []
+        outs = []
         fea = fus_feas[-1]
         for i, (up, merge) in enumerate(self.dec):
             fea = up(fea)
             if i < len(fus_feas)-1:
                 fea = merge(torch.cat([fea, fus_feas[-2-i]], 1))
             out = self.convouts[i](fea)
-            embs.append(embs)
             outs.append(out)
+        if return_features:
+            return (outs if self.training else out), fea
         if self.training:
             return outs
         else:
